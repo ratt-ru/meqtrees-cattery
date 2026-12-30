@@ -259,9 +259,9 @@ class Gain2x2 (DataTiler):
               gd2[flag] = 0;
               for g0,g1,default in zip(self.gain[p],g1p,(1,0,0,1)):
                 if not numpy.isscalar(g0):
-                  g0[flag] = 1;
+                  g0[flag] = default;
                 if not numpy.isscalar(g1):
-                  g1[flag] = 1;
+                  g1[flag] = default;
         # feed forward G', if enabled
         if self.opts.feed_forward:
           active_gain[p] = g1p;

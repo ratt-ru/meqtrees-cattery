@@ -271,8 +271,9 @@ class TensorMeqMaker (MeqMaker):
       return MeqMaker.make_predict_tree(self,ns,other_sources,uvdata=uvdata,ifrs=ifrs);
     else:
       # no other sources and no data: return nulls
+      # (use null matrices rather than scalars, so that the result can be composed into an Nx2x2 tensor)
       for p,q in ifrs:
-        ns.predict(p,q) << 0;
+        ns.predict(p,q) << Meq.Matrix22(0,0,0,0);
       return ns.predict;
 
 

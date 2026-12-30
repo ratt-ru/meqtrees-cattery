@@ -34,6 +34,10 @@ FSOLOOB = 16; # solution out of bounds
 
 DEBUG_SLICE = (slice(0,10), 0)
 
+def debug_slice (x):
+  """Returns small slice of an array for debug printouts. Null matrix elements (which have no such slice) are returned as is.""";
+  return x if is_null(x) else x[DEBUG_SLICE];
+
 def print_variance (variance):
   """Given a dictionary of per-baseline variances, computes per-station and mean overall variance""";
   meanvar = [];
@@ -420,15 +424,23 @@ class StefCalNode (pynode.PyNode):
                     return x
                   else:
                     return x.astype(get_dtype(dd))  # copy=True implicitly
+              # Vells that are constant along an axis (e.g. a model on an autocorrelation) may be returned with a collapsed
+              # shape, such as (1,nfreq). This expands them to the full time-frequency shape.
+              def expand_shape (x,what):
+                if is_null(x) or x.shape == datashape:
+                  return x;
+                try:
+                  return numpy.broadcast_to(x.reshape(x.shape+(1,)*(len(datashape)-x.ndim)),datashape);
+                except ValueError:
+                  raise TypeError("%s shape mismatch at %s:%s:%s:%s, %s vs %s" % (what, pq[0], pq[1],
+                    self.corr_names[i], self.corr_names[j], x.shape, datashape ))
               # this counts how many valid visibilities we have per each antenna, per each time/freq slot
               vis_per_antenna = dict([(p,numpy.zeros(expanded_datashape,dtype=int)) for p in antennas ]);
             # now check inputs and add them to data and model dicts
             if d.shape != datashape:
               raise TypeError("data shape mismatch at %s:%s:%s:%s, %s vs %s" % (pq[0], pq[1],
                 self.corr_names[i], self.corr_names[j], d.shape, datashape ))
-            if not is_null(m) and m.shape != datashape:
-              raise TypeError("model shape mismatch at %s:%s:%s:%s, %s vs %s" % (pq[0], pq[1],
-                self.corr_names[i], self.corr_names[j], m.shape, datashape ))
+            m = expand_shape(m,"model");
             # add to data/model matrices, applying the padding function defined above
             m0 = model0.setdefault(pq,[0,0,0,0])[num] = pad_array(m);
             d0 = data.setdefault(pq,[0,0,0,0])[num] = pad_array(d);
@@ -450,7 +462,7 @@ class StefCalNode (pynode.PyNode):
             if num_diffgains:
               for k in range(num_diffgains):
                 m1 = children[2+k].vellsets[nvells].value
-                m1 = pad_array(m1,dd=True);
+                m1 = pad_array(expand_shape(m1,"dE model"),dd=True);
                 if flags is not None and not is_null(m1):
                   m1[flags] = 0;
                 dgmodel[k].setdefault(pq,[0,0,0,0])[num] = m1;
@@ -686,12 +698,12 @@ class StefCalNode (pynode.PyNode):
     if self.print_variance:
       print_variance(variance);
 
-    dprint(2,"***DEBUG*** data",pq00,data[pq00][0][DEBUG_SLICE])
-    dprint(2,"***DEBUG*** model0",pq00,model0[pq00][0][DEBUG_SLICE])
+    dprint(2,"***DEBUG*** data",pq00,debug_slice(data[pq00][0]))
+    dprint(2,"***DEBUG*** model0",pq00,debug_slice(model0[pq00][0]))
     if dgmodel:
       x = 0
       for dgm in dgmodel:
-        x = x + dgm[pq00][0][DEBUG_SLICE] 
+        x = x + debug_slice(dgm[pq00][0]) 
       dprint(2,"***DEBUG*** dgms",pq00,x)
 
     # now compute model is M0+M1+M2... 
@@ -701,17 +713,19 @@ class StefCalNode (pynode.PyNode):
       for pq,mod0 in model0.items():
         mm = model[pq] = matrix_copy(mod0);
         for dg,dgm in zip(self.dgopts, dgmodel):
-          if opt.has_init_value:
+          if dg.has_init_value:
             cc = dg.solver.apply(dgm,pq,cache=False);
           else:
             cc = dgm[pq]
           for i,c in enumerate(cc):
-            mm[i] += c;
+            # not in place, since mm[i] can be null
+            if not is_null(c):
+              mm[i] = mm[i] + c;
     else:
       model = model0
 
-    dprint(0,"***DEBUG*** model",pq00,model[pq00][0][DEBUG_SLICE])
-    dprint(0,"***DEBUG*** model0",pq00,model0[pq00][0][DEBUG_SLICE])
+    dprint(0,"***DEBUG*** model",pq00,debug_slice(model[pq00][0]))
+    dprint(0,"***DEBUG*** model0",pq00,debug_slice(model0[pq00][0]))
             
     ## last check for NANs in the data and model
     self.check_finiteness(data,"data",bitflags);
@@ -810,6 +824,10 @@ class StefCalNode (pynode.PyNode):
                 #for m in visset.get(pq,()):
                   #if not is_null(m):
                     #m[fm] = 0;
+          # The operations below work in place. If there are no DI terms, then data still contains the original arrays,
+          # so make a copy to preserve them for the next major loop, and for the output.
+          if not self.gainopts:
+            data = dict([ (pq,matrix_copy(data[pq])) for pq in solvable_ifrs ]);
           # subtract model from corrected data to make residuals
           for pq in solvable_ifrs:
             for n,(dd,mm) in enumerate(zip(data[pq],model[pq])):
@@ -852,7 +870,7 @@ class StefCalNode (pynode.PyNode):
               #dgm: corr = dgmodel_corr[idg][pq] = dgopt.solver.apply(dgmodel[idg],pq,cache=True);
               for i,(c,mm,dd) in enumerate(zip(corr,model[pq],data[pq])):
                 if is_null(mm):
-                  model[i] = c;
+                  model[pq][i] = c;
                 else:
                   mm += c;
                 if idg<num_diffgains-1:
@@ -869,12 +887,13 @@ class StefCalNode (pynode.PyNode):
       missing_ifrs = set(valid_ifrs) - set(solvable_ifrs);
       for pq in missing_ifrs:
         # fix up model
-        mm = model[pq] = model0[pq];
+        mm = model[pq] = matrix_copy(model0[pq]);
         for idg,dg in enumerate(self.dgopts):
           #dgm: corr = dgmodel_corr[idg][pq] = dg.solver.apply(dgmodel[idg],pq,cache=True);
           corr = dg.solver.apply(dgmodel[idg],pq);
           for i,c in enumerate(corr):
-            mm[i] += c;
+            if not is_null(c):
+              mm[i] = mm[i] + c;
       # apply corrections to missing baselines in data
       data1 = initdata;
       for opt in self.gainopts:

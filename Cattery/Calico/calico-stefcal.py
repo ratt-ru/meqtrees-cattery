@@ -359,9 +359,6 @@ def _define_forest(ns,parent=None,**kw):
   for opt in gopts,bopts,deopts:
     if opt.enabled:
       TDLRuntimeOption("reset","Remove existing %s solutions (%s)"%(opt.label,os.path.basename(opt.table)),False,namespace=opt);
-  if stefcal_ifr_gains:
-    TDLRuntimeOption("stefcal_reset_ifr_gains","Remove existing interferometer errors (%s)"%(
-        os.path.basename(stefcal_ifr_gain_table)),False);
   TDLRuntimeJob(_run_stefcal,"Run StefCal",job_id="stefcal");
 
 def _run_stefcal (mqs,parent,wait=False):
@@ -370,7 +367,7 @@ def _run_stefcal (mqs,parent,wait=False):
   for opt in gopts,bopts,deopts:
     if stefcal_reset_all or (opt.enabled and opt.reset):
       to_remove.append(opt.table);
-  if stefcal_reset_all or (stefcal_ifr_gains and stefcal_reset_ifr_gains):
+  if stefcal_reset_all:
     to_remove.append(stefcal_ifr_gain_table);
   # remove tables
   for fname in to_remove:
