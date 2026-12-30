@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """<P>This module implements a feed rotation Jones term. The term is a simple rotation matrix:</P>
 
-<P align="center"><I>P = Rot(&rho;)</I></P>
+<TABLE>
+<TR><TD> |</TD><TD>cos &rho;</TD><TD>sin &rho;</TD><TD>|</TD></TR>
+<TR><TD> |</TD><TD>-sin &rho;</TD><TD>cos &rho;</TD><TD>|</TD></TR>
+</TABLE>
 
-<P>...where the rotation angle &rho; = &eta; + &rho;<sub>q</sub> is a sum of the (optional) parallactic angle
+<P>(or diag(e<sup>-i&rho;</sup>,e<sup>i&rho;</sup>) for circular feeds), where the rotation angle &rho; = &eta; + &rho;<sub>q</sub> is a sum of the (optional) parallactic angle
 &eta;, and a per-station feed orientation &rho;<sub>q</sub>.</P>
 
-<P>A feed orientation of 0 corresponds to the conventional Measurement Equation definition of X pointing North on the sky, and Y pointing West.</P>
+<P>A feed orientation of 0 corresponds to the conventional Measurement Equation definition of X pointing North on the sky, and Y pointing East.</P>
 
 <P align="right">Author: O. Smirnov &lt;<tt>smirnov@astron.nl</tt>&gt;</P>""";
 
@@ -126,10 +129,8 @@ def compute_jones (Jones,stations=None,**kw):
         cos = ns.cos_fa << Meq.Cos(ns.fa);
         sin = ns.sin_fa << Meq.Sin(ns.fa);
       else:
-        # pexp = ns.exp_pfa << Meq.Polar(1,ns.fa);
-        # nexp = ns.exp_nfa << Meq.Polar(1,-ns.fa);
-        pexp = ns.exp_pfa << Meq.Polar(1,-ns.fa);
-        nexp = ns.exp_nfa << Meq.Polar(1,ns.fa);
+        pexp = ns.exp_pfa << Meq.Polar(1,ns.fa);
+        nexp = ns.exp_nfa << Meq.Polar(1,-ns.fa);
     # no p.a., work out sines and cosines directly (as constants)
     else:
       if not Context.observation.circular():
@@ -141,10 +142,10 @@ def compute_jones (Jones,stations=None,**kw):
         
     # now make the rotation matrix. 'cos' and 'sin' may be nodes or constants at this point, it doesn't matter.
     if not Context.observation.circular():
-      Jj << Meq.Matrix22(cos,-sin,sin,cos);
+      Jj << Meq.Matrix22(cos,sin,-sin,cos);
 #      print "feed_angle: linear pol"
     else:
-      Jj << Meq.Matrix22(pexp,0,0,nexp);
+      Jj << Meq.Matrix22(nexp,0,0,pexp);
 #      print "feed_angle: circular pol"
 
   return Jones;
