@@ -40,6 +40,7 @@ import sys
 import os
 import os.path
 import math
+import numpy
 import fnmatch
 
 _addImagingColumns = None;
@@ -1499,10 +1500,10 @@ class Flagsets (object):
         if match:
           name = match.group(1);
           bit = ms.getcolkeyword('BITFLAG',kw);
-          if isinstance(bit,int):
-            self.bits[name] = bit;
+          if isinstance(bit,(int,numpy.integer)):
+            self.bits[name] = int(bit);
           else:
-            print("Warning: unexpected type (%s) for %s keyword of BITFLAG column, ignoring"%(type(order),kw));
+            print("Warning: unexpected type (%s) for %s keyword of BITFLAG column, ignoring"%(type(bit),kw));
       # have we found any FLAGSET_ specs?
       if self.bits:
         order = 'FLAGSETS' in kws and ms.getcolkeyword('BITFLAG','FLAGSETS');
