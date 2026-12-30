@@ -64,7 +64,9 @@ class GainDiagCommon (GainDiag):
     self._antennas = set();
     for ifr in self._solve_ifrs:
       self._antennas.update(ifr);
-    self._unity = numpy.ones(self.subshape,dtype=complex if not opts.real_only else float);
+    self._float = opts.use_float
+    self._dtype = numpy.float64 if opts.real_only else (numpy.complex64 if self._float else numpy.complex128)
+    self._unity = numpy.ones(self.subshape,dtype=self._dtype);
     # init_value=1: init each parm with the _unity array
     # subsequent steps create new arrays, so sufficient to use the same initial value object for all antennas
     if init_value == 1:
@@ -238,9 +240,9 @@ class GainDiagCommon (GainDiag):
   def get_gainflags (self,flagnull=False,lower=None,upper=None):
     """works out gain flags based on upper and lower bounds (also taking into account previously raised flags)
     Returns array of gain-based flags of shape datashape.""";
+    mask = False;
     for i,g0 in enumerate(self.gain):
       # accumulate mask
-      mask = False;
       if flagnull:
         mask |= (g0==0);
       if lower:
@@ -271,12 +273,12 @@ class GainDiagCommon (GainDiag):
     Computes it on-demand, if not already cached""";
     if (i,j) not in self._gpgq_inv:
       gpi = [0,0];
-      for i in range(2):
-        x = gpi[i] = self._gp_inv[i] = 1/(self.gain[i]+regularize);
+      for i1 in range(2):
+        x = gpi[i1] = self._gp_inv[i1] = 1/(self.gain[i1]+regularize);
         x[~numpy.isfinite(x)] = 0; 
-      for i in range(2):
-        for j in range(2):
-          self._gpgq_inv[i,j] = self.tile_subshape(gpi[i]*numpy.conj(gpi[j]));
+      for i1 in range(2):
+        for j1 in range(2):
+          self._gpgq_inv[i1,j1] = self.tile_subshape(gpi[i1]*numpy.conj(gpi[j1]));
     return self._gpgq_inv[i,j];
 
   def get_last_timeslot (self):

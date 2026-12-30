@@ -70,6 +70,8 @@ class DataTiler (object):
           self.tiled_shape.append(ng);
           self.tiling_slice.append(slice(None));
       self.subtiled_axes = self.subtiled_axes[-1::-1];
+      # must be a tuple: recent numpy does not accept a list of slices as an index
+      self.tiling_slice = tuple(self.tiling_slice);
 
   # define methods
   def tile_data (self,x,dtype=None):
